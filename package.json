@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test app/lib/board-state.test.mjs app/lib/game-rules.test.mjs"
+    "test": "node --test app/lib/board-state.test.mjs app/lib/game-rules.test.mjs app/lib/board-storage.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.575.0",
