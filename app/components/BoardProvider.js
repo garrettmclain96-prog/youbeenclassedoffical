@@ -1,6 +1,8 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { applyAction, initialState, parseBackup, restoreState, STORAGE_KEY } from '../lib/board-state.mjs';
+import { applyAction, initialState, restoreState, STORAGE_KEY } from '../lib/board-state.mjs';
+
+import { writeBoardState, restoreBackupDurably } from '../lib/board-storage.mjs';
 
 const BoardContext = createContext(null);
 export function BoardProvider({ children }) {
@@ -14,15 +16,16 @@ export function BoardProvider({ children }) {
   const notify = useCallback(message => setToast({ message, id: Date.now() }), []);
   const save = useCallback(data => {
     current.current = data; setState(data);
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
-    catch { setStorageAvailable(false); }
+    const persisted = writeBoardState(data, () => window.localStorage);
+    setStorageAvailable(persisted);
+    return persisted;
   }, []);
   useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       const loaded = saved ? restoreState(saved) : initialState();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(loaded));
       current.current = loaded; setState(loaded);
+      setStorageAvailable(writeBoardState(loaded, () => window.localStorage));
     } catch { setStorageAvailable(false); }
     setReady(true);
     let dayTimer;
@@ -50,12 +53,16 @@ export function BoardProvider({ children }) {
     return true;
   }, [notify, save]);
   const importBackup = useCallback(text => {
-    const result = parseBackup(text);
-    if (result.error) { notify(result.error); return false; }
-    save(result.state); setNow(Date.now());
+    const result = restoreBackupDurably(text, () => window.localStorage);
+    if (result.error) {
+      if (result.storageError) setStorageAvailable(false);
+      notify(result.error); return false;
+    }
+    current.current = result.state; setState(result.state);
+    setStorageAvailable(true); setNow(Date.now());
     notify('Backup restored on this device. Your clubhouse is ready.');
     return true;
-  }, [notify, save]);
+  }, [notify]);
   return <BoardContext.Provider value={{ state, ready, now, storageAvailable, act, notify, importBackup, dialog, openDialog: setDialog, closeDialog: () => setDialog(null) }}>
     {children}
     <div className="toast-region" aria-live="polite" aria-atomic="true">{toast && <div className="toast" key={toast.id}><span className="toast-dot" />{toast.message}<button onClick={() => setToast(null)} aria-label="Dismiss notification">×</button></div>}</div>
